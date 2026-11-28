@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="stylesheet" href="./panel.css" />
+    <title>Codex Session Inspector</title>
+  </head>
+  <body>
+    <div class="panel">
+      <section id="list-view" class="scroller" aria-label="Sessions">
+        <div class="panel-top">
+          <h1 id="heading"></h1>
+          <button class="icon-btn" id="refresh" type="button">↻</button>
+        </div>
+        <div class="search-wrap">
+          <input class="search" id="search" type="search" />
+        </div>
+        <div class="controls" id="list-filters"></div>
+        <div id="list-notice" class="notice hidden" role="status"></div>
+        <p class="section-title" id="list-heading"></p>
+        <div id="sessions"></div>
+        <p class="empty hidden" id="no-sessions"></p>
+        <button id="more-sessions" class="more hidden" type="button"></button>
+      </section>
+      <section
+        id="detail-view"
+        class="detail hidden"
+        aria-label="Session detail"
+      >
+        <header class="detail-top">
+          <button class="back" id="back" type="button"></button>
+          <h2 class="detail-title" id="detail-title"></h2>
+          <div class="detail-meta" id="detail-meta"></div>
+          <div class="detail-summary" id="detail-summary"></div>
+        </header>
+        <div class="tabs" role="tablist">
+          <button
+            class="tab active"
+            id="timeline-tab"
+            role="tab"
+            type="button"
+          ></button
+          ><button class="tab" id="logs-tab" role="tab" type="button"></button>
+        </div>
+        <div class="scroller">
+          <div id="timeline-view">
+            <div class="toolbar" id="event-filters"></div>
+            <div class="event-list" id="events"></div>
+            <p id="events-notice" class="notice hidden" role="status"></p>
+            <button id="more-events" class="more hidden" type="button"></button>
+          </div>
+          <div id="logs-view" class="hidden">
+            <div class="callout" id="logs-description"></div>
+            <div class="toolbar" id="log-filters"></div>
+            <div class="event-list" id="logs"></div>
+            <button id="more-logs" class="more hidden" type="button"></button>
+          </div>
+        </div>
+      </section>
+      <footer class="foot">
+        <span id="local-label"></span
+        ><button id="source-info" type="button"></button>
+      </footer>
+    </div>
+    <script type="module" src="./panel.js"></script>
+  </body>
+</html>

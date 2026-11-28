@@ -1,0 +1,35 @@
+{
+  "manifestVersion": 2,
+  "id": "codex-session-inspector",
+  "name": "Codex Session Inspector",
+  "version": "0.1.0",
+  "description": "Inspect Codex sessions, command failures, and associated runtime logs in the Orca sidebar.",
+  "repository": "https://github.com/yoshhiide/orca-plugin-codex-session-inspector",
+  "license": "MIT",
+  "engines": { "orca": ">=1.4.247" },
+  "execution": "trusted-worker",
+  "pluginApi": 1,
+  "main": "src/worker.mjs",
+  "contributes": {
+    "panels": [
+      {
+        "id": "inspector",
+        "title": "Codex Session Inspector",
+        "icon": "search",
+        "entry": "src/panel.html",
+        "ui": "html"
+      }
+    ],
+    "settings": [
+      {
+        "key": "codexHome",
+        "title": "Codex home",
+        "description": "Absolute path to CODEX_HOME. Leave empty to use the worker's CODEX_HOME or the user's ~/.codex.",
+        "type": "string",
+        "default": "",
+        "maxLength": 2048
+      }
+    ]
+  },
+  "capabilities": [{ "kind": "settings:own" }, { "kind": "workspace:read" }]
+}
