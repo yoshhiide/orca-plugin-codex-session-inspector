@@ -2,10 +2,31 @@
   "manifestVersion": 2,
   "id": "codex-session-inspector",
   "name": "Codex Session Inspector",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Inspect Codex sessions, command failures, and associated runtime logs in the Orca sidebar.",
   "repository": "https://github.com/yoshhiide/orca-plugin-codex-session-inspector",
   "license": "MIT",
+  "cover": {
+    "path": "assets/cover.png",
+    "alt": "Codex Session Inspector showing a failed command and its output beside an example conversation."
+  },
+  "screenshots": [
+    {
+      "path": "assets/list.png",
+      "alt": "The session list with search, workspace filters, and failure counts.",
+      "caption": "Find a session and see which sessions have failures."
+    },
+    {
+      "path": "assets/detail.png",
+      "alt": "The selected session's timeline of messages, commands, and tool errors.",
+      "caption": "Follow messages, commands, and tool activity in context."
+    },
+    {
+      "path": "assets/logs.png",
+      "alt": "Runtime logs associated with the selected session.",
+      "caption": "Inspect runtime log entries matched to the session."
+    }
+  ],
   "engines": { "orca": ">=1.4.247" },
   "execution": "trusted-worker",
   "pluginApi": 1,

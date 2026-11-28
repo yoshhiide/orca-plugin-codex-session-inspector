@@ -2,6 +2,8 @@
 
 Inspect local Codex sessions in Orca's right sidebar. Search by session or workspace, follow messages and tool activity in time order, and expand commands to see their recorded output. Runtime log entries are shown when their thread ID matches the session.
 
+![Example session timeline with a failed command expanded](assets/cover.png)
+
 ## Install
 
 Install from the Orca Community catalog when available, or choose **Install from GitHub** in Orca and enter `yoshhiide/orca-plugin-codex-session-inspector`. Orca shows the requested access before installation. Open **Codex Session Inspector** from the right sidebar.
