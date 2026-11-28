@@ -230,10 +230,16 @@ async function readChunk(file, offset = 0, budget = PAGE_BYTES) {
     }
     let end = buffer.lastIndexOf(10);
     if (end < 0 && buffer.length && position < stat.size) {
-      // Skip a single unusually long line without allocating it or inventing a result.
-      overlong = true;
-      while (position < stat.size && position - offset < MAX_RECORD_BYTES) {
-        const chunk = Buffer.alloc(Math.min(65536, stat.size - position));
+      // A record may exceed the page budget. Read it up to the record limit so it
+      // can still be displayed and expanded, and skip only genuinely oversized rows.
+      while (position < stat.size && buffer.length < MAX_RECORD_BYTES) {
+        const chunk = Buffer.alloc(
+          Math.min(
+            65536,
+            stat.size - position,
+            MAX_RECORD_BYTES - buffer.length,
+          ),
+        );
         const { bytesRead } = await handle.read(
           chunk,
           0,
@@ -242,23 +248,22 @@ async function readChunk(file, offset = 0, budget = PAGE_BYTES) {
         );
         if (!bytesRead) break;
         const newline = chunk.subarray(0, bytesRead).indexOf(10);
-        position += newline >= 0 ? newline + 1 : bytesRead;
-        if (newline >= 0)
-          return {
-            lines: [],
-            next: position,
-            size: stat.size,
-            overlong,
-            partial: false,
-          };
+        const count = newline >= 0 ? newline + 1 : bytesRead;
+        buffer = Buffer.concat([buffer, chunk.subarray(0, count)]);
+        position += count;
+        if (newline >= 0) break;
       }
-      return {
-        lines: [],
-        next: position,
-        size: stat.size,
-        overlong,
-        partial: position >= stat.size,
-      };
+      end = buffer.lastIndexOf(10);
+      if (end < 0 && buffer.length >= MAX_RECORD_BYTES) {
+        overlong = true;
+        return {
+          lines: [],
+          next: position,
+          size: stat.size,
+          overlong,
+          partial: false,
+        };
+      }
     }
     if (end < 0)
       return {

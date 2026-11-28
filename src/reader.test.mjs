@@ -257,3 +257,64 @@ test("loads a long event field in chunks without losing the remainder", async ()
       /invalid_cursor/,
     );
   }));
+
+test("reads a record larger than a page and reports a record beyond the safety limit", async () =>
+  fixture(async (home) => {
+    const file = path.join(
+      home,
+      "sessions",
+      "2026",
+      "01",
+      "01",
+      "session.jsonl",
+    );
+    const meta = record({ type: "session_meta", payload: { id } });
+    const event = (value) =>
+      record({
+        type: "event_msg",
+        payload: {
+          type: "item_completed",
+          item: {
+            type: "CommandExecution",
+            status: "failed",
+            exit_code: 1,
+            command: ["sample"],
+            aggregated_output: value,
+          },
+        },
+      });
+    await fs.writeFile(
+      file,
+      meta +
+        event("x".repeat(1200000)) +
+        event("y".repeat(4300000)) +
+        event("after"),
+    );
+    const { rows } = await listSessions(home);
+    let cursor = 0;
+    let sawLarge = false;
+    let sawSkipped = false;
+    let sawAfter = false;
+    for (let i = 0; i < 10; i++) {
+      const page = await sessionPage(rows[0], cursor);
+      if (page.events.some((item) => item.output?.startsWith("xxxx"))) {
+        sawLarge = true;
+        const first = await eventField(
+          rows[0],
+          page.events[0].recordOffset,
+          "output",
+          0,
+        );
+        assert.equal(first.text.length, 24000);
+        assert.equal(first.next, 24000);
+      }
+      if (page.events.some((item) => item.output === "after")) sawAfter = true;
+      sawSkipped ||= page.skipped;
+      if (!page.hasMore) break;
+      assert.ok(page.next > cursor);
+      cursor = page.next;
+    }
+    assert.equal(sawLarge, true);
+    assert.equal(sawSkipped, true);
+    assert.equal(sawAfter, true);
+  }));

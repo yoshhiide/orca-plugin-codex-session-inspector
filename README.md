@@ -21,7 +21,7 @@ Orca runs the plugin as a `trusted-worker`, a Node process with the current user
 - The list is sorted by file modification time. Search matches the title, working directory, branch and session ID. The current workspace filter uses the recorded working directory.
 - The failure count is based on the first 256 KiB of a session. A partial scan is labelled and the failure filter can miss later failures. Open the timeline and load further pages to inspect the rest.
 - The timeline includes completed items, raw message and tool records, and interrupted turns when present. Matching raw and completed messages are combined, while tool calls and results retain their separate records. A nonzero exit code or recorded failed status is shown as a failure; missing status is not treated as success.
-- Session records are read in bounded pages. An unfinished final line is left for a later refresh. Oversized or malformed lines are reported. Long fields show an initial excerpt and can be expanded in chunks.
+- Session records are read in bounded pages. An unfinished final line is left for a later refresh. Records up to 4 MiB can be read across pages. Larger or malformed lines are reported and skipped. Long fields show an initial excerpt and can be expanded in chunks.
 - Runtime logs require `sqlite3` on the worker's PATH and a compatible `logs_2.sqlite` schema. Only entries whose `thread_id` exactly matches the selected session ID are shown. Entries without an ID cannot be attributed to a session. Results are loaded in pages.
 - Codex's on-disk formats can change. An unsupported or missing record may not be displayed. A remote host's sessions require the plugin worker to run on a machine that can read them.
 

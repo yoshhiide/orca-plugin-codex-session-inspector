@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "codex-session-inspector",
   "name": "Codex Session Inspector",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Inspect Codex sessions, command failures, and associated runtime logs in the Orca sidebar.",
   "repository": "https://github.com/yoshhiide/orca-plugin-codex-session-inspector",
   "license": "MIT",
