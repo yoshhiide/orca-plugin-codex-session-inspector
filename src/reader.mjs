@@ -2,7 +2,9 @@ import { promises as fs } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { execFile } from "node:child_process";
+import { createHash } from "node:crypto";
 import { promisify } from "node:util";
+import { mergeEvents } from "./events.mjs";
 
 const execFileAsync = promisify(execFile);
 const HEAD_BYTES = 256 * 1024;
@@ -452,7 +454,154 @@ export async function sessionPage(session, offset = 0, limit = 12) {
   };
 }
 
-export async function eventField(session, offset, field, start = 0) {
+function checkTimelineFile(stat, snapshot) {
+  if (
+    !Number.isSafeInteger(snapshot.size) ||
+    snapshot.size < 0 ||
+    !Number.isFinite(snapshot.mtimeMs) ||
+    stat.dev !== snapshot.dev ||
+    stat.ino !== snapshot.ino ||
+    stat.size < snapshot.size ||
+    (stat.size === snapshot.size && stat.mtimeMs !== snapshot.mtimeMs)
+  ) {
+    throw new Error("session_changed");
+  }
+}
+
+export async function readTimeline(session, snapshot = null) {
+  const handle = await fs.open(session.file, "r");
+  try {
+    const stat = await handle.stat();
+    if (snapshot) checkTimelineFile(stat, snapshot);
+    const { size, dev, ino, mtimeMs } = snapshot ?? stat;
+    const rows = [];
+    let recent = [];
+    let fragments = [];
+    let length = 0;
+    let offset = 0;
+    let valid = false;
+    let invalid = 0;
+    let skipped = false;
+
+    function remember(event) {
+      const milliseconds = Date.parse(event.time);
+      rows.push({
+        offset: event.recordOffset,
+        length: event.recordLength,
+        milliseconds: Number.isFinite(milliseconds) ? milliseconds : -Infinity,
+        fraction: Number.isFinite(milliseconds)
+          ? event.time.match(/:\d{2}\.\d{3}(\d+)/)?.[1].replace(/0+$/, "") || ""
+          : "",
+      });
+    }
+
+    if (size) {
+      // Fix the read boundary so concurrent appends belong to the next refresh.
+      const stream = handle.createReadStream({ end: size - 1, autoClose: false });
+      for await (let chunk of stream) {
+        while (chunk.length) {
+          const newline = chunk.indexOf(10);
+          const end = newline < 0 ? chunk.length : newline;
+          length += end;
+          if (length <= MAX_RECORD_BYTES) fragments.push(chunk.subarray(0, end));
+          else fragments = [];
+          if (newline < 0) break;
+          if (length > MAX_RECORD_BYTES) {
+            skipped = true;
+          } else {
+            const line = Buffer.concat(fragments, length).toString("utf8");
+            if (line.trim()) {
+              let event;
+              try {
+                const record = JSON.parse(line);
+                if (
+                  record?.type === "session_meta" &&
+                  record.payload?.id === session.id
+                )
+                  valid = true;
+                event = eventFrom(record, String(offset));
+              } catch {
+                invalid++;
+              }
+              if (event) {
+                event.recordOffset = offset;
+                event.recordLength = length;
+                // Keep the existing six-event pairing window in file order.
+                recent = mergeEvents(recent, [event]);
+                if (recent.length > 6) remember(recent.shift());
+              }
+            }
+          }
+          offset += length + 1;
+          fragments = [];
+          length = 0;
+          chunk = chunk.subarray(newline + 1);
+        }
+      }
+    }
+    if (!valid) throw new Error("session_changed");
+    recent.forEach(remember);
+    rows.sort(
+      (a, b) =>
+        b.milliseconds - a.milliseconds ||
+        (a.fraction < b.fraction ? 1 : a.fraction > b.fraction ? -1 : 0) ||
+        b.offset - a.offset,
+    );
+    return {
+      rows,
+      snapshot: { size, dev, ino, mtimeMs },
+      partial: length > 0,
+      skipped,
+      invalid,
+    };
+  } finally {
+    await handle.close();
+  }
+}
+
+export async function timelinePage(session, timeline, cursor = 0) {
+  if (!Number.isSafeInteger(cursor) || cursor < 0)
+    throw new Error("invalid_cursor");
+  const page = timeline.rows.slice(cursor, cursor + 12);
+  const handle = await fs.open(session.file, "r");
+  try {
+    checkTimelineFile(await handle.stat(), timeline.snapshot);
+    const events = [];
+    for (const { offset, length } of page) {
+      const buffer = Buffer.alloc(length);
+      let position = 0;
+      while (position < length) {
+        const { bytesRead } = await handle.read(
+          buffer,
+          position,
+          length - position,
+          offset + position,
+        );
+        if (!bytesRead) throw new Error("session_changed");
+        position += bytesRead;
+      }
+      const line = buffer.toString("utf8");
+      const event = eventFrom(JSON.parse(line), String(offset));
+      if (!event) throw new Error("session_changed");
+      event.recordOffset = offset;
+      event.recordKey = createHash("sha256").update(line).digest("hex");
+      events.push(event);
+    }
+    const next = cursor + page.length;
+    return {
+      events,
+      next,
+      hasMore: next < timeline.rows.length,
+      partial: timeline.partial,
+      skipped: timeline.skipped,
+      invalid: timeline.invalid,
+    };
+  } finally {
+    await handle.close();
+  }
+}
+
+export async function eventField(session, offset, field, start = 0, recordKey) {
   if (
     !Number.isSafeInteger(offset) ||
     offset < 0 ||
@@ -475,10 +624,13 @@ export async function eventField(session, offset, field, start = 0) {
   if (!valid) throw new Error("session_changed");
   const page = await readChunk(session.file, offset, PAGE_BYTES);
   if (!page.lines.length) throw new Error("record_unavailable");
+  const line = page.lines[0];
+  if (recordKey && createHash("sha256").update(line).digest("hex") !== recordKey)
+    throw new Error("record_unavailable");
   let event;
   try {
     event = eventFrom(
-      JSON.parse(page.lines[0]),
+      JSON.parse(line),
       String(offset),
       Number.MAX_SAFE_INTEGER,
     );
