@@ -18,12 +18,15 @@
 ## 画面確認
 
 - 公開 Web 掲載は実ページを表示するために Orca の内蔵 Browser を使用。タグ公開前に掲載バージョン 0.1.2、権限表示、ギャラリー 3 枚を確認した。
+- 正規 URL を同じ Browser で再読み込みし、15:17 JST には v0.1.2 と旧コミット `e4bbd0b`、15:18 JST には v0.1.3 と公開コミット `7bec8ec` を確認した。更新後も Community 表示、フルアクセス、カバー、ギャラリー 3 枚が表示された。GitHub 公開から約 57 分で新しい表示を確認した。
 - macOS の Orca 1.4.284 では、配布先の画面を確認するため Orca Computer Use を使用。プラグイン設定で検索し、Community の yoshhiide 版と開発用の local 版が別の項目に表示されることを確認した。
 - ネイティブの「カタログを更新」後、Community の詳細画面に v0.1.3、配布元、フルアクセスと要求権限、カバー画像が表示された。
 - オーナーが導入した Community 配布版を読み戻し、v0.1.3、配布コミット、コンテンツハッシュ、再承認不要の状態を確認した。Orca Computer Use で `yoshhiide` 版のサイドバーを開くと「Codex セッション」と検索欄が表示され、ワーカーは `running` になった。一致しない検索語で絞り込んでから `orca plugin shot` でパネルだけを撮影し、撮影後に検索語を消した。
 - タイムライン操作は [変更時の手動 QA](../timeline-refresh/README.md) を参照。確認データと、大容量履歴や複数パネルに関する制約も同記録に記載した。
 
 [更新前の公開 Web 掲載](community-web-before.png)
+
+[更新後の公開 Web 掲載](community-web-after.png)
 
 [ネイティブの v0.1.3 詳細と権限確認](community-native-approval.png)
 
