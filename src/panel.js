@@ -1,5 +1,3 @@
-import { mergeEvents } from "./events.mjs";
-
 const ja = String(window.orca?.locale || "")
   .toLowerCase()
   .startsWith("ja");
@@ -60,7 +58,7 @@ const copy = ja
       moreSessions: "さらに表示",
       partial: "先頭のみ確認",
       sourceLog: "出典 · 実行ログ",
-      reset: "更新",
+      refreshTimeline: "タイムラインを更新",
       timeUnknown: "時刻不明",
     }
   : {
@@ -121,7 +119,7 @@ const copy = ja
       moreSessions: "Show more",
       partial: "Partial scan",
       sourceLog: "Source · runtime log",
-      reset: "Refresh",
+      refreshTimeline: "Refresh timeline",
       timeUnknown: "Time unavailable",
     };
 const $ = (selector) => document.querySelector(selector);
@@ -138,6 +136,7 @@ const state = {
   session: null,
   cursor: null,
   eventCursor: 0,
+  timeline: null,
   events: [],
   logs: [],
   logCursor: null,
@@ -182,6 +181,7 @@ function initialize() {
   $("#search").setAttribute("aria-label", copy.search);
   $("#list-heading").textContent = copy.recent;
   $("#back").textContent = copy.back;
+  $("#refresh-timeline").textContent = copy.refreshTimeline;
   $("#timeline-tab").textContent = copy.timeline;
   $("#logs-tab").textContent = copy.logs;
   $("#logs-description").textContent = copy.logsDescription;
@@ -282,6 +282,7 @@ async function openSession(id) {
   state.logs = [];
   state.logCursor = null;
   state.eventCursor = 0;
+  state.timeline = null;
   state.eventFilter = "all";
   state.logFilter = "all";
   state.expanded = null;
@@ -300,21 +301,68 @@ async function openSession(id) {
   $("#detail-summary").innerHTML = badge(session);
   renderFilters();
   setTab("timeline");
+  renderEvents();
   $("#back").focus();
-  await loadEvents();
+  await loadEvents(true);
 }
-async function loadEvents(emptyPages = 0) {
+async function loadEvents(restart = false) {
   const request = ++state.detailRequest;
   const id = state.session.id;
+  const scroller = $("#timeline-view").closest(".scroller");
+  $("#refresh-timeline").disabled = true;
+  $("#more-events").disabled = true;
   $("#events-notice").textContent = copy.loading;
   $("#events-notice").classList.remove("hidden");
   try {
-    const result = await orca.plugin.request("sessions.page", {
+    const expanded = state.events.find((event) => event.id === state.expanded);
+    let result = await orca.plugin.request("sessions.page", {
       id,
-      cursor: state.eventCursor,
+      cursor: restart ? 0 : state.eventCursor,
+      timeline: restart ? null : state.timeline,
+      anchors: restart
+        ? [state.events.at(-1)?.recordOffset, expanded?.recordOffset].filter(
+            Number.isSafeInteger,
+          )
+        : [],
     });
     if (request !== state.detailRequest || state.session?.id !== id) return;
-    state.events = mergeEvents(state.events, result.events);
+    let previousTop;
+    if (restart) {
+      const { timeline, through } = result;
+      const target = Math.max(state.events.length, through);
+      const events = result.events;
+      while (result.hasMore && result.next < target) {
+        result = await orca.plugin.request("sessions.page", {
+          id,
+          cursor: result.next,
+          timeline,
+        });
+        if (request !== state.detailRequest) return;
+        events.push(...result.events);
+      }
+      const previous = new Map(state.events.map((event) => [event.id, event]));
+      for (const event of events) {
+        const old = previous.get(event.id);
+        if (old?.recordKey === event.recordKey && old.fields)
+          event.fields = old.fields;
+      }
+      const stillExpanded = events.find((event) => event.id === state.expanded);
+      if (
+        stillExpanded &&
+        previous.get(stillExpanded.id)?.recordKey === stillExpanded.recordKey
+      ) {
+        previousTop = document
+          .querySelector(`[data-event="${CSS.escape(state.expanded)}"]`)
+          ?.getBoundingClientRect().top;
+      } else {
+        state.expanded = null;
+      }
+      state.events = events;
+      state.timeline = timeline;
+      state.notices = [];
+    } else {
+      state.events.push(...result.events);
+    }
     state.eventCursor = result.next;
     state.hasMore = result.hasMore;
     if (result.partial && !state.notices.includes(copy.tail))
@@ -324,12 +372,24 @@ async function loadEvents(emptyPages = 0) {
     if (result.invalid && !state.notices.includes(copy.invalid))
       state.notices.push(copy.invalid);
     renderEvents();
-    if (!state.events.length && state.hasMore && emptyPages < 4)
-      await loadEvents(emptyPages + 1);
+    if (restart && !$("#timeline-view").classList.contains("hidden")) {
+      const currentTop = state.expanded && document
+        .querySelector(`[data-event="${CSS.escape(state.expanded)}"]`)
+        ?.getBoundingClientRect().top;
+      if (previousTop !== undefined && typeof currentTop === "number")
+        scroller.scrollTop += currentTop - previousTop;
+      else
+        scroller.scrollTop = 0;
+    }
   } catch {
     if (request !== state.detailRequest) return;
     $("#events-notice").textContent = copy.failed;
     $("#events-notice").classList.remove("hidden");
+  } finally {
+    if (request === state.detailRequest) {
+      $("#refresh-timeline").disabled = false;
+      $("#more-events").disabled = false;
+    }
   }
 }
 function renderEvents() {
@@ -410,16 +470,23 @@ async function loadField(id, field) {
   if (!event || !state.session) return;
   const sessionId = state.session.id;
   const saved = event.fields?.[field];
+  function currentEvent() {
+    if (state.session?.id !== sessionId) return null;
+    const current = state.events.find((row) => row.id === id);
+    return current?.recordKey === event.recordKey ? current : null;
+  }
   try {
     const result = await orca.plugin.request("sessions.field", {
       id: sessionId,
       offset: event.recordOffset,
+      recordKey: event.recordKey,
       field,
       start: saved?.next ?? 0,
     });
-    if (state.session?.id !== sessionId) return;
-    event.fields ||= {};
-    event.fields[field] = {
+    const current = currentEvent();
+    if (!current || current.fields?.[field] !== saved) return;
+    current.fields ||= {};
+    current.fields[field] = {
       text: (saved?.text || "") + result.text,
       next: result.next,
     };
@@ -430,6 +497,7 @@ async function loadField(id, field) {
       )
       ?.focus();
   } catch {
+    if (!currentEvent()) return;
     $("#events-notice").textContent = copy.failed;
     $("#events-notice").classList.remove("hidden");
   }
@@ -444,6 +512,7 @@ function setTab(name) {
     $(selector).setAttribute("aria-selected", String(on));
   }
   $("#timeline-view").classList.toggle("hidden", !timeline);
+  $("#refresh-timeline").classList.toggle("hidden", !timeline);
   $("#logs-view").classList.toggle("hidden", timeline);
   if (!timeline) void loadLogs();
 }
@@ -540,6 +609,7 @@ $("#search").addEventListener("input", (event) => {
   searchTimer = setTimeout(() => void loadSessions(), 180);
 });
 $("#refresh").onclick = () => void loadSessions(true);
+$("#refresh-timeline").onclick = () => void loadEvents(true);
 $("#more-sessions").onclick = () => void loadSessions(false, true);
 $("#more-events").onclick = () => void loadEvents();
 $("#more-logs").onclick = () => void loadLogs(true);

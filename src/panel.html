@@ -29,7 +29,10 @@
         aria-label="Session detail"
       >
         <header class="detail-top">
-          <button class="back" id="back" type="button"></button>
+          <div class="detail-actions">
+            <button class="back" id="back" type="button"></button>
+            <button class="back" id="refresh-timeline" type="button"></button>
+          </div>
           <h2 class="detail-title" id="detail-title"></h2>
           <div class="detail-meta" id="detail-meta"></div>
           <div class="detail-summary" id="detail-summary"></div>
@@ -46,8 +49,8 @@
         <div class="scroller">
           <div id="timeline-view">
             <div class="toolbar" id="event-filters"></div>
-            <div class="event-list" id="events"></div>
             <p id="events-notice" class="notice hidden" role="status"></p>
+            <div class="event-list" id="events"></div>
             <button id="more-events" class="more hidden" type="button"></button>
           </div>
           <div id="logs-view" class="hidden">

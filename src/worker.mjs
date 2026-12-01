@@ -3,21 +3,51 @@ import {
   diagnostics,
   eventField,
   listSessions,
-  sessionPage,
+  readTimeline,
+  timelinePage,
 } from "./reader.mjs";
 
 export default function activate(orca) {
   let index = null;
   let home = null;
+  const timelines = new Map();
 
   async function loadIndex(force = false) {
     const configured = await orca.settings.get("codexHome");
     const currentHome = codexHome(configured);
     if (force || !index || currentHome !== home) {
       home = currentHome;
-      index = await listSessions(home);
+      const pending = listSessions(currentHome);
+      index = pending;
+      try {
+        return await pending;
+      } catch (error) {
+        if (index === pending) index = null;
+        throw error;
+      }
     }
     return index;
+  }
+
+  async function readSession(id, read) {
+    const data = await loadIndex();
+    const session = data.rows.find((row) => row.id === id);
+    if (!session) throw new Error("session_not_found");
+    try {
+      return await read(session);
+    } catch (error) {
+      if (!["ENOENT", "ENOTDIR"].includes(error.code) &&
+          error.message !== "session_changed")
+        throw error;
+      const updated = await loadIndex(true);
+      const moved = updated.rows.find((row) => row.id === id);
+      if (!moved || moved.file === session.file) throw error;
+      return read(moved);
+    }
+  }
+
+  function timelineKey(id, { size, dev, ino, mtimeMs }) {
+    return JSON.stringify([id, size, dev, ino, mtimeMs]);
   }
 
   orca.panels.handle("sessions.list", async (input = {}) => {
@@ -71,10 +101,25 @@ export default function activate(orca) {
   });
 
   orca.panels.handle("sessions.page", async (input = {}) => {
-    const data = await loadIndex();
-    const session = data.rows.find((row) => row.id === input.id);
-    if (!session) throw new Error("session_not_found");
-    return sessionPage(session, input.cursor ?? 0);
+    return readSession(input.id, async (session) => {
+      const snapshot = input.timeline ?? null;
+      const cached = snapshot && timelines.get(timelineKey(session.id, snapshot));
+      // An evicted snapshot can be rebuilt up to the original byte boundary.
+      const timeline = cached || await readTimeline(session, snapshot);
+      const page = await timelinePage(session, timeline, snapshot ? input.cursor : 0);
+      if (page.hasMore && !cached) {
+        timelines.set(timelineKey(session.id, timeline.snapshot), timeline);
+        if (timelines.size > 8) timelines.delete(timelines.keys().next().value);
+      }
+      if (snapshot) return page;
+      const anchors = Array.isArray(input.anchors) ? input.anchors.slice(0, 2) : [];
+      const through = anchors.reduce(
+        (last, offset) =>
+          Math.max(last, timeline.rows.findIndex((row) => row.offset === offset) + 1),
+        0,
+      );
+      return { ...page, timeline: timeline.snapshot, through };
+    });
   });
 
   orca.panels.handle("sessions.logs", async (input = {}) => {
@@ -85,9 +130,8 @@ export default function activate(orca) {
   });
 
   orca.panels.handle("sessions.field", async (input = {}) => {
-    const data = await loadIndex();
-    const session = data.rows.find((row) => row.id === input.id);
-    if (!session) throw new Error("session_not_found");
-    return eventField(session, input.offset, input.field, input.start ?? 0);
+    return readSession(input.id, (session) =>
+      eventField(session, input.offset, input.field, input.start ?? 0, input.recordKey),
+    );
   });
 }
